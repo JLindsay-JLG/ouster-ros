@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string_view>
+
 #include <pcl_conversions/pcl_conversions.h>
 #include <sensor_msgs/msg/point_cloud2.hpp>
 
@@ -72,7 +74,17 @@ void map_lidar_scan_fields_to_tuple(Tuple& tp, const ouster::sdk::core::LidarSca
             std::remove_pointer_t<std::tuple_element_t<Index, Tuple>>>;
         static_assert(std::is_same_v<ElementType, FieldType>,
                       "tuple element, field element types mismatch!");
-        std::get<Index>(tp) = ls.field<FieldType>(Table[Index].first).data();
+        if (std::string_view(Table[Index].first) == ChanField::WINDOW &&
+            !ls.has_field(ChanField::WINDOW)) {
+            // Firmware before 3.2 does not report window blockage.
+            RCLCPP_WARN_ONCE(
+                rclcpp::get_logger("ouster_ros"),
+                "WINDOW is unavailable in this scan; point-cloud window values "
+                "will be zero (unsupported, not a blockage measurement).");
+            std::get<Index>(tp) = nullptr;
+        } else {
+            std::get<Index>(tp) = ls.field<FieldType>(Table[Index].first).data();
+        }
         map_lidar_scan_fields_to_tuple<Index + 1, N, Table>(tp, ls);
     }
 }
@@ -103,7 +115,8 @@ constexpr auto make_lidar_scan_tuple(const ouster::sdk::core::LidarScan& ls) {
 template <std::size_t Index, typename PointT, typename Tuple>
 void copy_lidar_scan_fields_to_point(PointT& pt, const Tuple& tp, int idx) {
     if constexpr (Index < std::tuple_size_v<Tuple>) {
-        point::get<5 + Index>(pt) = std::get<Index>(tp)[idx];
+        const auto* field = std::get<Index>(tp);
+        point::get<5 + Index>(pt) = field ? field[idx] : 0;
         copy_lidar_scan_fields_to_point<Index + 1>(pt, tp, idx);
     } else {
         unused_variable(pt);

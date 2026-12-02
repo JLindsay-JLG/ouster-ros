@@ -196,6 +196,12 @@ If you don't pass a `params_file` then the file located at `ouster/config/driver
 the params you can start with default options for everything except the `sensor_hostname` param which you should adjust
 to match the hostname or ip address of the Ouster sensor you are trying to connect to.
 
+Firmware older than 3.2 does not provide the `WINDOW` (window blockage) channel.
+The point-cloud converter accepts scans without this optional channel and logs
+a warning. In native point clouds, `window` is zero when unsupported; this must
+not be interpreted as a measured absence of blockage. Other required channels
+are still validated.
+
 > **Note**:
 > If you observe parts of the scan missing is missing, this suggests having a lots of dropped packets
 > It is recommended that you increase the maximum allowed size for receive memory buffers in network

@@ -71,4 +71,57 @@ TEST_F(PointCloudComposeTest, MapLidarScanFields) {
         EXPECT_EQ(point::get<7>(pt), reflect(0, src_idx));
         EXPECT_EQ(point::get<8>(pt), near_ir(0, src_idx));
     }
+
+}
+
+TEST_F(PointCloudComposeTest, MissingWindowOnOlderFirmware) {
+    auto check_point = [](auto point, const auto& fields) {
+        point.window = 99;
+        copy_lidar_scan_fields_to_point<0>(point, fields, 17);
+        EXPECT_EQ(point.range, 1234U);
+        EXPECT_EQ(point.window, 0U);
+    };
+
+    LidarScan single(16, 2, UDPProfileLidar::RNG19_RFL8_SIG16_NIR16);
+    single.del_field(ChanField::WINDOW);
+    single.field<uint32_t>(ChanField::RANGE).setConstant(1234);
+    check_point(Point_RNG19_RFL8_SIG16_NIR16{},
+                make_lidar_scan_tuple<
+                    0, Profile_RNG19_RFL8_SIG16_NIR16.size(),
+                    Profile_RNG19_RFL8_SIG16_NIR16>(single));
+
+    LidarScan dual(16, 2, UDPProfileLidar::RNG19_RFL8_SIG16_NIR16_DUAL);
+    dual.del_field(ChanField::WINDOW);
+    dual.field<uint32_t>(ChanField::RANGE).setConstant(1234);
+    dual.field<uint32_t>(ChanField::RANGE2).setConstant(1234);
+    check_point(Point_RNG19_RFL8_SIG16_NIR16_DUAL{},
+                make_lidar_scan_tuple<
+                    0, Profile_RNG19_RFL8_SIG16_NIR16_DUAL.size(),
+                    Profile_RNG19_RFL8_SIG16_NIR16_DUAL>(dual));
+    check_point(Point_RNG19_RFL8_SIG16_NIR16_DUAL{},
+                make_lidar_scan_tuple<
+                    0, Profile_RNG19_RFL8_SIG16_NIR16_DUAL_2ND_RETURN.size(),
+                    Profile_RNG19_RFL8_SIG16_NIR16_DUAL_2ND_RETURN>(dual));
+}
+
+TEST_F(PointCloudComposeTest, PreservesAvailableWindow) {
+    LidarScan ls(16, 2, UDPProfileLidar::RNG19_RFL8_SIG16_NIR16);
+    ls.field<uint8_t>(ChanField::WINDOW).setConstant(42);
+
+    auto fields = make_lidar_scan_tuple<
+        0, Profile_RNG19_RFL8_SIG16_NIR16.size(),
+        Profile_RNG19_RFL8_SIG16_NIR16>(ls);
+    Point_RNG19_RFL8_SIG16_NIR16 point;
+    copy_lidar_scan_fields_to_point<0>(point, fields, 17);
+    EXPECT_EQ(point.window, 42U);
+}
+
+TEST_F(PointCloudComposeTest, MissingRequiredFieldStillThrows) {
+    LidarScan ls(16, 2, UDPProfileLidar::RNG19_RFL8_SIG16_NIR16);
+    ls.del_field(ChanField::RANGE);
+
+    EXPECT_THROW(
+        (make_lidar_scan_tuple<0, Profile_RNG19_RFL8_SIG16_NIR16.size(),
+                              Profile_RNG19_RFL8_SIG16_NIR16>(ls)),
+        std::out_of_range);
 }
